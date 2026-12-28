@@ -1,136 +1,229 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './App.css'
+import { CATEGORIES, QUIZ, STARTERS, loadMemories, saveMemory, type Category, type Memory } from './memories'
 
-type Category = 'listen' | 'watch' | 'move' | 'kind'
-type Pick = { id: string; category: Category; title: string; detail: string; url?: string; custom?: boolean }
-
-const starterPicks: Pick[] = [
-  { id: 'song-1', category: 'listen', title: 'Put on a little sunshine', detail: 'Here Comes the Sun · The Beatles', url: 'https://www.youtube.com/results?search_query=Here+Comes+the+Sun+The+Beatles' },
-  { id: 'song-2', category: 'listen', title: 'Let the room soften', detail: 'Bloom · The Paper Kites', url: 'https://www.youtube.com/results?search_query=Bloom+The+Paper+Kites' },
-  { id: 'song-3', category: 'listen', title: 'Borrow some good energy', detail: 'Lovely Day · Bill Withers', url: 'https://www.youtube.com/results?search_query=Lovely+Day+Bill+Withers' },
-  { id: 'movie-1', category: 'watch', title: 'A tiny moment of magic', detail: 'The first flight · Kiki’s Delivery Service', url: 'https://www.youtube.com/results?search_query=Kiki%27s+Delivery+Service+first+flight+scene' },
-  { id: 'movie-2', category: 'watch', title: 'A little reminder to begin', detail: '“Just keep swimming” · Finding Nemo', url: 'https://www.youtube.com/results?search_query=Finding+Nemo+just+keep+swimming+scene' },
-  { id: 'movie-3', category: 'watch', title: 'Let the world feel bright again', detail: 'The opening · Amélie', url: 'https://www.youtube.com/results?search_query=Amelie+opening+scene' },
-  { id: 'move-1', category: 'move', title: 'Step outside for two minutes', detail: 'No destination. Just notice the air on your face.' },
-  { id: 'move-2', category: 'move', title: 'Make a tiny reset', detail: 'Drink a glass of water, then open one window.' },
-  { id: 'move-3', category: 'move', title: 'Put on one song and stretch', detail: 'You can stop when the song ends.' },
-  { id: 'kind-1', category: 'kind', title: 'You can start very small', detail: 'One gentle thing still counts as starting.' },
-  { id: 'kind-2', category: 'kind', title: 'This feeling can move', detail: 'You do not have to solve the whole day right now.' },
-  { id: 'kind-3', category: 'kind', title: 'Come back to this minute', detail: 'Unclench your jaw. Let your shoulders drop.' },
-]
-
-const categories: { id: Category; name: string; short: string; icon: string; color: string }[] = [
-  { id: 'listen', name: 'Listen', short: 'A song to meet you here', icon: '♫', color: 'blue' },
-  { id: 'watch', name: 'Watch', short: 'A scene worth a little time', icon: '✧', color: 'pink' },
-  { id: 'move', name: 'Move gently', short: 'A tiny nudge into motion', icon: '↗', color: 'yellow' },
-  { id: 'kind', name: 'A kind word', short: 'Something soft to hold onto', icon: '♡', color: 'lavender' },
-]
-const storageKey = 'blueaway-picks-v1'
-
-function loadPicks(): Pick[] {
-  try {
-    const saved = localStorage.getItem(storageKey)
-    return saved ? [...starterPicks, ...JSON.parse(saved) as Pick[]] : starterPicks
-  } catch { return starterPicks }
-}
+type Modal = null | { kind: 'add'; category?: Category } | { kind: 'quiz' }
+const art = (name: string) => `/design/${name}.svg`
+const label = (id: Category) => CATEGORIES.find(c => c.id === id)!.label
+const pickOne = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 
 export default function App() {
-  const [picks, setPicks] = useState<Pick[]>(loadPicks)
-  const [filter, setFilter] = useState<Category | 'all'>('all')
-  const [spinning, setSpinning] = useState(false)
+  const [memories, setMemories] = useState<Memory[]>([])
   const [rotation, setRotation] = useState(0)
-  const [result, setResult] = useState<Pick | null>(null)
-  const [showForm, setShowForm] = useState(false)
-  const [title, setTitle] = useState('')
-  const [detail, setDetail] = useState('')
-  const [url, setUrl] = useState('')
-  const [newCategory, setNewCategory] = useState<Category>('move')
+  const [spinning, setSpinning] = useState(false)
+  const [result, setResult] = useState<Memory | null>(null)
+  const [modal, setModal] = useState<Modal>(null)
+  const timer = useRef(0)
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(picks.filter(p => p.custom)))
-  }, [picks])
-
-  const available = useMemo(() => filter === 'all' ? picks : picks.filter(p => p.category === filter), [picks, filter])
-  const activeCategory = result ? categories.find(c => c.id === result.category)! : null
+    loadMemories().then(setMemories).catch(() => {})
+    return () => window.clearTimeout(timer.current)
+  }, [])
 
   const spin = () => {
-    if (spinning || available.length === 0) return
-    const winner = available[Math.floor(Math.random() * available.length)]
+    if (spinning) return
+    setResult(null)
     setSpinning(true)
-    setRotation(value => value + 1440 + Math.floor(Math.random() * 1080))
-    window.setTimeout(() => { setResult(winner); setSpinning(false) }, 2500)
+    const index = Math.floor(Math.random() * CATEGORIES.length)
+    const { id } = CATEGORIES[index]
+    const own = memories.filter(m => m.category === id)
+    // Your own memories win; starters only fill empty categories.
+    const winner = pickOne(own.length ? own : STARTERS.filter(m => m.category === id))
+    setRotation(r => r - (r % 360) + 1800 + (360 - index * 72))
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    timer.current = window.setTimeout(() => {
+      setSpinning(false)
+      setResult(winner)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }, reduced ? 100 : 3400)
   }
 
-  const savePick = (event: FormEvent) => {
-    event.preventDefault()
-    if (!title.trim()) return
-    const cleanUrl = url.trim()
-    const pick: Pick = { id: crypto.randomUUID(), category: newCategory, title: title.trim(), detail: detail.trim() || 'A little something for a softer moment.', ...(cleanUrl ? { url: cleanUrl } : {}), custom: true }
-    setPicks(current => [...current, pick])
-    setResult(pick)
-    setTitle(''); setDetail(''); setUrl(''); setShowForm(false)
-  }
+  const backToWheel = () => { setResult(null); setModal(null); window.scrollTo({ top: 0 }) }
 
-  return <main className="app-shell">
-    <header className="topbar">
-      <a className="brand" href="#top" aria-label="Blueaway home"><span className="brand-mark">b.</span><span>blueaway</span></a>
-      <div className="top-note"><span className="sun-dot" /> a softer way back into your day</div>
-      <button className="save-button" onClick={() => setShowForm(true)}><span>＋</span> Add a pick</button>
+  return <>
+    <header className="topbar" id="top">
+      <button className="brand" onClick={backToWheel}><i>✦</i>blueaway.</button>
+      {result
+        ? <button className="btn outline" onClick={backToWheel}>← Back to the wheel</button>
+        : <>
+          <nav><a href="#wheel">The wheel</a><a href="#yours">Make it yours</a></nav>
+          <button className="btn outline" onClick={spin} disabled={spinning}>Spin the wheel →</button>
+        </>}
     </header>
 
-    <section className="hero" id="top">
-      {/* <div className="hero-copy">
-        <div className="eyebrow"><span>✳</span> A little nudge, whenever you need one</div>
-        <h1>Let the next<br /><em>small thing</em> find you.</h1>
-        <p className="hero-text">No choosing. No big plan. Just a little spin toward something kind, and one easy place to begin.</p>
-        <div className="hero-foot"><span className="tiny-spark">✦</span><span>There’s no wrong place to land.</span></div>
-      </div> */}
-
-      <div className="wheel-area">
-        <span className="orbit-note note-top">for right now <b>↘</b></span>
-        <span className="orbit-note note-right">one gentle thing</span>
-        <span className="orbit-note note-bottom">you’ve got this, softly</span>
-        <span className="orbit-note note-left">✦</span>
-        <div className={`wheel-wrap ${spinning ? 'is-spinning' : ''}`}>
-          <div className="wheel" style={{ transform: `rotate(${rotation}deg)` }}>
-            <div className="wheel-words"><span>LISTEN</span><span>WATCH</span><span>MOVE</span><span>KIND WORD</span></div>
+    {result ? <Result memory={result} onAgain={() => { setResult(null); spin() }} /> : <main>
+      <section className="hero">
+        <div>
+          <span className="pill">✦ A little pick-me-up</span>
+          <h1>Come back<br /><em>to your why.</em></h1>
+          <p>A song, a scene, a photo you forgot you saved. Spin to revisit something that reminds you why you care.</p>
+          <div className="row">
+            <button className="btn" onClick={spin} disabled={spinning}>Spin the wheel →</button>
+            <a className="quiet" href="#yours">Make it yours ↓</a>
           </div>
-          <span className="wheel-pin" aria-hidden="true">▼</span>
-          <button className="spin-core" onClick={spin} disabled={spinning} aria-label="Spin for a small thing">
-            <span className="core-star">✳</span><span>{spinning ? 'spinning' : <>spin<br />for me</>}</span>
-          </button>
         </div>
-        <div className="spin-caption">{spinning ? 'letting the day pick…' : 'take the thinking out of it'}</div>
-      </div>
-    </section>
 
-    <section className="below-fold">
-      <div className="section-heading"><div><div className="eyebrow small">YOUR LITTLE MENU</div><h2>A few ways back to <em>you.</em></h2></div><button className="text-button" onClick={() => setShowForm(true)}>＋ Add something of your own</button></div>
-      <div className="category-grid">
-        {categories.map((category) => <button key={category.id} className={`category-card ${category.color} ${filter === category.id ? 'selected' : ''}`} onClick={() => setFilter(filter === category.id ? 'all' : category.id)}>
-          <span className="card-icon">{category.icon}</span><span className="card-name">{category.name}</span><span className="card-description">{category.short}</span><span className="card-count">{picks.filter(p => p.category === category.id).length} in the jar <span>↗</span></span>
-        </button>)}
-      </div>
-      <div className="result-area">
-        {result ? <article className={`result-card ${activeCategory?.color}`}>
-          <div className="result-flower">{activeCategory?.icon}</div>
-          <div className="result-content"><div className="result-kicker">YOUR {activeCategory?.name.toUpperCase()} MOMENT</div><h3>{result.title}</h3><p>{result.detail}</p></div>
-          {result.url && <a className="open-link" href={result.url} target="_blank" rel="noreferrer">{result.category === 'listen' ? 'Find this song' : 'Watch this scene'} <span>↗</span></a>}
-          <button className="again-button" onClick={spin} disabled={spinning} aria-label="Spin again">↻</button>
-        </article> : <div className="empty-result"><div className="empty-star">✧</div><div><strong>Your next small thing will land here.</strong><span>One spin, one gentle starting point.</span></div><button onClick={spin}>Give me a nudge <span>↗</span></button></div>}
-      </div>
-      <footer><span>made for the days that ask a little more of you</span><span className="footer-heart">♡</span><span>take what helps, leave the rest</span></footer>
-    </section>
+        <div className="stage" id="wheel">
+          <div className="stage-label"><span>THE REMINDER WHEEL</span><span>01 / SPIN</span></div>
+          <div className="wheel">
+            <img className="pointer" src={art('pointer')} alt="" />
+            <img className="rim" src={art('wheel-rim')} alt="" />
+            <div className="disc" style={{ transform: `rotate(${rotation}deg)` }}>
+              <img src={art('wheel-wedges')} alt="" />
+              {CATEGORIES.map((c, i) => <div className="slice" key={c.id} style={{ transform: `rotate(${i * 72}deg)` }}>
+                <span style={{ rotate: `${-i * 72}deg` }}><img src={art(c.icon)} alt="" />{c.label}</span>
+              </div>)}
+            </div>
+            <button className="hub" onClick={spin} disabled={spinning}><b>↻</b>SPIN</button>
+          </div>
+          <div className="stage-label center">FIVE CATEGORIES · ONE REMINDER</div>
+        </div>
+      </section>
 
-    {showForm && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="add-modal" onSubmit={savePick}>
-      <button type="button" className="modal-close" onClick={() => setShowForm(false)} aria-label="Close">×</button>
-      <div className="eyebrow small">MAKE IT YOURS</div><h2>Add a little <em>something.</em></h2><p className="modal-intro">Save a song, scene, kind thought, or tiny action for a future spin.</p>
-      <label>What should we call it?<input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="A song for the walk home" required /></label>
-      <label>A little note<textarea value={detail} onChange={e => setDetail(e.target.value)} placeholder="Artist, scene, or a few helpful words" rows={2} /></label>
-      <label>Put it in<select value={newCategory} onChange={e => setNewCategory(e.target.value as Category)}>{categories.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
-      <label>Link (optional)<input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" /></label>
-      <button className="modal-submit" type="submit">Save to my jar <span>↗</span></button>
-      <div className="privacy-note">Saved just in this browser, ready when you are.</div>
-    </form></div>}
+      <section className="yours" id="yours">
+        <small>YOUR COLLECTION</small>
+        <h2>Make it yours.</h2>
+        <p>Save things you want to return to, or find a few starter picks.</p>
+        <div className="cards">
+          <article>
+            <small>01 / COLLECT</small><h3>Add a memory</h3>
+            <p>Paste a link or upload something worth revisiting.</p>
+            <button className="btn light" onClick={() => setModal({ kind: 'add' })}>Add a memory →</button>
+          </article>
+          <article className="gold">
+            <small>02 / PERSONALIZE</small><h3>Find your starter picks</h3>
+            <p>Take a quick quiz to see what might feel meaningful to you.</p>
+            <button className="btn light" onClick={() => setModal({ kind: 'quiz' })}>Take the quiz →</button>
+          </article>
+        </div>
+      </section>
+
+      <footer><b>✦ blueaway.</b><span>A little reminder of what matters.</span><a href="#top">BACK TO TOP ↑</a></footer>
+    </main>}
+
+    {modal && <Dialog onClose={() => setModal(null)}>
+      {modal.kind === 'add'
+        ? <AddMemory initial={modal.category} onDone={backToWheel} onSaved={m => setMemories(all => [...all, m])} />
+        : <Quiz onAdd={category => setModal({ kind: 'add', category })} />}
+    </Dialog>}
+  </>
+}
+
+function Dialog({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { if (!ref.current?.open) ref.current?.showModal() }, [])
+  return <dialog ref={ref} onClose={e => { if (!e.currentTarget.open) onClose() }}>
+    <button className="btn outline close" onClick={onClose}>Close</button>
+    {children}
+  </dialog>
+}
+
+function AddMemory({ initial, onSaved, onDone }: { initial?: Category; onSaved: (m: Memory) => void; onDone: () => void }) {
+  const [source, setSource] = useState<'file' | 'link' | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [url, setUrl] = useState('')
+  const [category, setCategory] = useState<Category>(initial ?? 'gallery')
+  const [note, setNote] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (source === 'link' && !/^https?:\/\//i.test(url)) return setError('Use a link that starts with http:// or https://')
+    const memory: Memory = {
+      id: crypto.randomUUID(), category, note: note.trim(),
+      title: file ? file.name.replace(/\.[^.]+$/, '') : new URL(url).hostname.replace('www.', ''),
+      ...(file ? { file } : { url }),
+    }
+    try { await saveMemory(memory); onSaved(memory); setSaved(true) }
+    catch { setError('This browser could not save it. Try a smaller file or a link.') }
+  }
+
+  if (saved) return <>
+    <small>SAVED TO {label(category).toUpperCase()}</small><h2>Memory added</h2>
+    <p>This memory can come up when the wheel lands on {label(category)}.</p>
+    <button className="btn" onClick={onDone}>Back to the wheel</button>
+  </>
+
+  if (!source) return <>
+    <small>YOUR COLLECTION</small><h2>Add a memory</h2>
+    <p>Save a link or file and a few words about why you want to come back to it.</p>
+    <div className="row">
+      <label className="btn upload">↑ Upload a file
+        <input type="file" accept="image/*,audio/*,video/*" onChange={e => {
+          const f = e.target.files?.[0]
+          if (f) { setFile(f); setSource('file') }
+        }} />
+      </label>
+      <button className="btn light" onClick={() => setSource('link')}>↗ Paste a link</button>
+    </div>
+    <div className="hint">Try a photo, an audio clip, a video, or a link to something you love.</div>
+  </>
+
+  return <form onSubmit={submit}>
+    <small>{source.toUpperCase()}</small><h2>Give it some context</h2>
+    <p>Add a category and a note to help you remember why you saved it.</p>
+    {source === 'file'
+      ? <label>Attached file<input readOnly value={`✓ ${file!.name}`} /></label>
+      : <label>Saved link<input type="url" required autoFocus placeholder="https://…" value={url} onChange={e => setUrl(e.target.value)} /></label>}
+    <label>Category<select value={category} onChange={e => setCategory(e.target.value as Category)}>
+      {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+    </select></label>
+    <label>Why it matters<input value={note} onChange={e => setNote(e.target.value)} placeholder="The late light from my first studio." /></label>
+    {error && <p role="alert">{error}</p>}
+    <div className="row">
+      <button className="btn" type="submit">Save memory</button>
+      <button className="btn light" type="button" onClick={() => { setSource(null); setFile(null); setError('') }}>Change source</button>
+    </div>
+  </form>
+}
+
+function Quiz({ onAdd }: { onAdd: (c: Category) => void }) {
+  const [answer, setAnswer] = useState<(typeof QUIZ)[number] | null>(null)
+  if (!answer) return <>
+    <small>STARTER QUIZ · 01 / 01</small><h2>What brings you back?</h2>
+    <p>Pick the kind of reminder you reach for when you need a little lift.</p>
+    {QUIZ.map(q => <button className="choice" key={q.name} onClick={() => setAnswer(q)}>{q.answer}</button>)}
+  </>
+  return <>
+    <small>YOUR STARTER PICKS</small><h2>{answer.name}</h2>
+    <p>Start with these two kinds of memories. You can always add something from another category.</p>
+    {answer.picks.map(([c, text]) => <div className="hint" key={c}><b>{label(c).toUpperCase()}</b> · {text}</div>)}
+    <div className="row">
+      <button className="btn" onClick={() => onAdd(answer.picks[0][0])}>Add my first pick</button>
+      <button className="btn light" onClick={() => setAnswer(null)}>Retake quiz</button>
+    </div>
+  </>
+}
+
+function Result({ memory, onAgain }: { memory: Memory; onAgain: () => void }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (!memory.file) return
+    const next = URL.createObjectURL(memory.file)
+    setSrc(next)
+    return () => URL.revokeObjectURL(next)
+  }, [memory])
+  const type = memory.file?.type.split('/')[0]
+  const icon = CATEGORIES.find(c => c.id === memory.category)!.icon
+
+  return <main className="result">
+    <div>
+      <small>THE WHEEL LANDED ON · {label(memory.category).toUpperCase()}</small>
+      <h1>{memory.title}</h1>
+      {memory.note && <p>“{memory.note}”</p>}
+      <div className="row">
+        {memory.url && <a className="btn" href={memory.url} target="_blank" rel="noreferrer">Open {label(memory.category).toLowerCase()} link ↗</a>}
+        <button className="quiet" onClick={onAgain}>Spin again ↻</button>
+      </div>
+    </div>
+    <div className="media">
+      {src && type === 'image' ? <img src={src} alt={memory.title} />
+        : src && type === 'video' ? <video src={src} controls />
+        : <>
+          <img className={memory.category === 'music' ? 'vinyl' : 'big-icon'} src={art(memory.category === 'music' ? 'vinyl' : icon)} alt="" />
+          {src && type === 'audio' && <audio src={src} controls />}
+        </>}
+    </div>
   </main>
 }
