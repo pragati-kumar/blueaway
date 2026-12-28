@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="402" height="402" viewBox="0 0 402 402" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Five colored wedges">
+<path id="Vector" d="M201 201L84.0307 40.0056C118.029 15.3041 158.975 2 201 2C243.025 2 283.971 15.3041 317.969 40.0056L201 201Z" fill="#F9D973" stroke-width="1.6" stroke="#231934"/>
+<path id="Vector_2" d="M201 201L317.969 40.0056C351.968 64.7071 377.274 99.5378 390.26 139.506C403.247 179.473 403.247 222.527 390.26 262.494L201 201Z" fill="#F6AECA" stroke-width="1.6" stroke="#231934"/>
+<path id="Vector_3" d="M201 201L390.26 262.494C377.274 302.462 351.968 337.293 317.969 361.994C283.971 386.696 243.025 400 201 400V201Z" fill="#BDE5BE" stroke-width="1.6" stroke="#231934"/>
+<path id="Vector_4" d="M201 201V400C158.975 400 118.029 386.696 84.0307 361.994C50.0321 337.293 24.7261 302.462 11.7398 262.494L201 201Z" fill="#CDB5FA" stroke-width="1.6" stroke="#231934"/>
+<path id="Vector_5" d="M201 201L11.7398 262.494C-1.24658 222.527 -1.24658 179.473 11.7398 139.506C24.7261 99.5378 50.0321 64.7071 84.0307 40.0056L201 201Z" fill="#FFBAA4" stroke-width="1.6" stroke="#231934"/>
+</g>
+</svg>
